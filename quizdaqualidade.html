@@ -95,40 +95,54 @@ function relayListen(topic, onMsg, onOpen, onError, since) {
   return es;
 }
 
-// Música leve gerada no próprio navegador.
+// Música leve gerada no próprio navegador (apenas no telão).
 const Music = (() => {
   let ctx, master, timer, step = 0, playing = false;
   const melody = [523.25,659.25,783.99,659.25,587.33,783.99,880,783.99,440,523.25,659.25,523.25];
   function ensure() {
+    if (roomParam) return false;
     const AC = window.AudioContext || window.webkitAudioContext;
     if (!AC) return false;
     if (!ctx) {
       ctx = new AC();
       master = ctx.createGain();
-      master.gain.value = 0.10;
+      master.gain.value = 0.55;
       master.connect(ctx.destination);
     }
     if (ctx.state === "suspended") ctx.resume().catch(() => {});
     return true;
   }
-  function note(f, d = 0.18, v = 0.08, t = "triangle", when) {
+  function note(f, d = 0.20, v = 0.45, t = "triangle", when) {
     if (!ctx) return;
     const s = when ?? ctx.currentTime, o = ctx.createOscillator(), g = ctx.createGain();
     o.type = t; o.frequency.value = f;
     g.gain.setValueAtTime(0.0001, s);
-    g.gain.exponentialRampToValueAtTime(v, s + 0.01);
+    g.gain.exponentialRampToValueAtTime(v, s + 0.015);
     g.gain.exponentialRampToValueAtTime(0.0001, s + d);
     o.connect(g); g.connect(master); o.start(s); o.stop(s + d + 0.03);
   }
   function beat() {
     if (!playing) return;
+    if (ctx && ctx.state === "suspended") ctx.resume().catch(() => {});
     note(melody[step % melody.length]);
-    if (step % 4 === 0) note(melody[step % melody.length] / 4, 0.3, 0.05, "sine");
+    if (step % 4 === 0) note(melody[step % melody.length] / 4, 0.32, 0.35, "sine");
     step++;
   }
   function play() {
     if (playing || !ensure()) return;
-    playing = true; beat(); timer = setInterval(beat, 300); refreshMusicBtn();
+    playing = true;
+    const startLoop = () => {
+      if (!playing) return;
+      beat();
+      clearInterval(timer);
+      timer = setInterval(beat, 300);
+    };
+    if (ctx.state === "suspended") {
+      ctx.resume().then(startLoop).catch(startLoop);
+    } else {
+      startLoop();
+    }
+    refreshMusicBtn();
   }
   function stop() {
     playing = false; if (timer) clearInterval(timer); timer = null; refreshMusicBtn();
@@ -136,8 +150,15 @@ const Music = (() => {
   function toggle() { playing ? stop() : play(); }
   function fanfare() {
     if (!ensure()) return;
-    const t = ctx.currentTime + 0.03;
-    [523.25,659.25,783.99,1046.5].forEach((f, i) => note(f, i === 3 ? 0.65 : 0.23, i === 3 ? 0.16 : 0.11, "triangle", t + i * 0.14));
+    const trigger = () => {
+      const t = ctx.currentTime + 0.03;
+      [523.25,659.25,783.99,1046.5].forEach((f, i) => note(f, i === 3 ? 0.65 : 0.23, i === 3 ? 0.55 : 0.45, "triangle", t + i * 0.14));
+    };
+    if (ctx.state === "suspended") {
+      ctx.resume().then(trigger).catch(trigger);
+    } else {
+      trigger();
+    }
   }
   return { toggle, play, stop, fanfare, get playing() { return playing; } };
 })();
